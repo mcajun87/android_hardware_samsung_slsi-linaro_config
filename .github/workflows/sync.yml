@@ -16,7 +16,7 @@ jobs:
   sync:
     name: Align with upstream
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,22 +27,27 @@ jobs:
         env:
           UPSTREAM: https://github.com/LineageOS/android_hardware_samsung_slsi-linaro_config.git
           BRANCH: lineage-24.0
+          KEEP: .github
         run: |
           set -uo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream "$UPSTREAM" 2>/dev/null || git remote set-url upstream "$UPSTREAM"
-          if ! git fetch --quiet upstream "+refs/heads/$BRANCH:refs/remotes/upstream/$BRANCH"; then
-            echo "::error::fetch upstream/$BRANCH failed"
-            exit 1
-          fi
+          for i in 1 2 3 4 5; do
+            if git fetch --quiet --no-tags upstream "+refs/heads/$BRANCH:refs/remotes/upstream/$BRANCH"; then
+              break
+            fi
+            echo "fetch upstream failed (try $i), waiting"
+            sleep 10
+            if [ "$i" = 5 ]; then
+              echo "::error::fetch upstream/$BRANCH failed"
+              exit 1
+            fi
+          done
+          before=$(git rev-parse HEAD)
           git read-tree -u --reset "refs/remotes/upstream/$BRANCH"
-          git checkout -q HEAD -- .github
-          git rm -q -f --ignore-unmatch \
-            BoardConfig2100.mk BoardConfig850.mk BoardConfig8825.mk \
-            BoardConfig8845.mk BoardConfig9610.mk BoardConfig9611.mk \
-            BoardConfig9810.mk BoardConfig9830.mk BoardConfig9925.mk \
-            BoardConfig9945.mk
+          git checkout -q "$before" -- "$KEEP"
+          git rm -q -f --ignore-unmatch BoardConfig2100.mk BoardConfig850.mk BoardConfig8825.mk BoardConfig8845.mk BoardConfig9610.mk BoardConfig9611.mk BoardConfig9810.mk BoardConfig9830.mk BoardConfig9925.mk BoardConfig9945.mk
           git add -A
           if git diff --cached --quiet; then
             echo "already aligned with upstream/$BRANCH"
